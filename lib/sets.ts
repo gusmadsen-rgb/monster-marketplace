@@ -1,9 +1,10 @@
 // English Pokémon TCG expansions, newest first, grouped by era.
+// Checked December 2026 against published release schedules. Add new sets at the top.
 // Later this list should come from a card database so new sets appear automatically.
 type Era = { era: string; color: string; sets: [string, number][] };
 
 const ERAS: Era[] = [
-  { era: "Mega Evolution", color: "#6a3cc9", sets: [["Chaos Rising", 2026], ["Perfect Order", 2026], ["Ascended Heroes", 2026], ["Phantasmal Flames", 2025], ["Mega Evolution", 2025]] },
+  { era: "Mega Evolution", color: "#6a3cc9", sets: [["Delta Reign", 2026], ["30th Celebration", 2026], ["Pitch Black", 2026], ["Chaos Rising", 2026], ["Perfect Order", 2026], ["Ascended Heroes", 2026], ["Phantasmal Flames", 2025], ["Mega Evolution", 2025]] },
   { era: "Scarlet & Violet", color: "#c62f6b", sets: [["Black Bolt & White Flare", 2025], ["Destined Rivals", 2025], ["Journey Together", 2025], ["Prismatic Evolutions", 2025], ["Surging Sparks", 2024], ["Stellar Crown", 2024], ["Shrouded Fable", 2024], ["Twilight Masquerade", 2024], ["Temporal Forces", 2024], ["Paldean Fates", 2024], ["Paradox Rift", 2023], ["151", 2023], ["Obsidian Flames", 2023], ["Paldea Evolved", 2023], ["Scarlet & Violet", 2023]] },
   { era: "Sword & Shield", color: "#2a8fb5", sets: [["Crown Zenith", 2023], ["Silver Tempest", 2022], ["Lost Origin", 2022], ["Pokémon GO", 2022], ["Astral Radiance", 2022], ["Brilliant Stars", 2022], ["Fusion Strike", 2021], ["Celebrations", 2021], ["Evolving Skies", 2021], ["Chilling Reign", 2021], ["Battle Styles", 2021], ["Shining Fates", 2021], ["Vivid Voltage", 2020], ["Champion's Path", 2020], ["Darkness Ablaze", 2020], ["Rebel Clash", 2020], ["Sword & Shield", 2020]] },
   { era: "Sun & Moon", color: "#e07a1f", sets: [["Cosmic Eclipse", 2019], ["Hidden Fates", 2019], ["Unified Minds", 2019], ["Unbroken Bonds", 2019], ["Detective Pikachu", 2019], ["Team Up", 2019], ["Lost Thunder", 2018], ["Dragon Majesty", 2018], ["Celestial Storm", 2018], ["Forbidden Light", 2018], ["Ultra Prism", 2018], ["Crimson Invasion", 2017], ["Shining Legends", 2017], ["Burning Shadows", 2017], ["Guardians Rising", 2017], ["Sun & Moon", 2017]] },
@@ -27,7 +28,7 @@ export const SETS: CardSet[] = ERAS.flatMap((e) => e.sets.map(([name, year]) => 
 
 export const setByName = (name: string) => SETS.find((s) => s.name === name);
 
-export const POPULAR_SETS = ["Chaos Rising", "Prismatic Evolutions", "Surging Sparks", "151", "Evolving Skies", "Hidden Fates", "Evolutions", "Team Rocket", "Base Set"];
+export const POPULAR_SETS = ["Delta Reign", "30th Celebration", "Chaos Rising", "Prismatic Evolutions", "Surging Sparks", "151", "Evolving Skies", "Hidden Fates", "Evolutions", "Team Rocket", "Base Set"];
 
 export const CONDITIONS = ["Mint", "Near Mint", "Lightly Played", "Moderately Played", "Damaged"] as const;
 export const GRADERS = ["PSA", "BGS", "CGC", "SGC"] as const;
