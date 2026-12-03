@@ -1,36 +1,34 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Monster Marketplace
 
-## Getting Started
+A marketplace where collectors buy, sell and trade trading cards, organised by set.
+Sellers pay a 6% fee on sales; trades cost a flat $1 per trader.
 
-First, run the development server:
+## Run it on your computer
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Then open http://localhost:3000.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Without database keys the site runs in **preview mode** with example listings.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Connect the database (Supabase)
 
-## Learn More
+1. Create a free project at supabase.com.
+2. In the project: SQL Editor → New query → paste `supabase/schema.sql` → Run.
+3. Copy `.env.example` to `.env.local` and fill in the two values from Project Settings → API.
 
-To learn more about Next.js, take a look at the following resources:
+## What's built
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- Browse by set (every English set, newest first), condition, grading company + grade, price
+- Buy / Trade / Buy-or-trade sections
+- Search, sorting, shareable filter links
+- Listing pages and the "List a card" form with the fee calculator
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Next up
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. Accounts (sign up / sign in) and saving listings with photos
+2. Stripe Connect checkout that takes the 6% fee automatically
+3. Trade offers, messaging, ratings
