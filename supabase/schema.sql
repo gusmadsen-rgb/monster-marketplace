@@ -30,7 +30,7 @@ create table if not exists public.listings (
 create index if not exists listings_set_idx on public.listings (set_name) where status = 'active';
 
 -- Listings joined with the seller's public details, in the shape the website reads.
-create or replace view public.listings_public as
+create or replace view public.listings_public with (security_invoker = true) as
   select l.*, p.username as seller, p.rating as seller_rating, coalesce(p.location, '') as location
   from public.listings l join public.profiles p on p.id = l.seller_id;
 
@@ -43,3 +43,8 @@ create policy "listings are public" on public.listings for select using (true);
 create policy "create own listings" on public.listings for insert with check (auth.uid() = seller_id);
 create policy "edit own listings" on public.listings for update using (auth.uid() = seller_id);
 create policy "delete own listings" on public.listings for delete using (auth.uid() = seller_id);
+
+-- Let the website's public key read listings, and signed-in users manage their own rows (RLS above still applies).
+grant usage on schema public to anon, authenticated;
+grant select on public.profiles, public.listings, public.listings_public to anon, authenticated;
+grant insert, update, delete on public.profiles, public.listings to authenticated;
