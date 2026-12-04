@@ -1,7 +1,7 @@
 import type { Listing } from "./types";
 
 // Example listings used until the real database is connected. Prices are made up.
-type Seed = Omit<Listing, "id" | "created_at" | "sealed" | "hp"> & { hp?: number; sealed?: boolean };
+type Seed = Omit<Listing, "id" | "created_at" | "sealed" | "hp" | "photos"> & { hp?: number; sealed?: boolean };
 
 const rows: Seed[] = [
   { name: "Chaos Rising booster box (36 packs)", set_name: "Chaos Rising", card_number: "Sealed", energy: "Dark", condition: "Mint", grade: "Raw", price: 189, holo: false, sealed: true, mode: "sale", seller: "packrats", seller_rating: 4.9, location: "Dallas, TX" },
@@ -29,5 +29,6 @@ export const SEED_LISTINGS: Listing[] = rows.map((r, i) => ({
   id: String(i + 1),
   hp: r.hp ?? null,
   sealed: r.sealed ?? false,
+  photos: [],
   created_at: new Date(Date.UTC(2026, 11, 1) - i * 3600_000).toISOString(),
 }));

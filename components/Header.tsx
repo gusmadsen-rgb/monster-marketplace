@@ -1,5 +1,8 @@
 import Link from "next/link";
 import { SETS } from "@/lib/sets";
+import { hasSupabase } from "@/lib/supabase/env";
+import { currentUser } from "@/lib/supabase/server";
+import UserMenu from "./UserMenu";
 
 export function Logo() {
   return (
@@ -15,7 +18,8 @@ export function Logo() {
 }
 
 // A plain form that submits to the home page, so search works even before JavaScript loads.
-export default function Header() {
+export default async function Header() {
+  const user = await currentUser();
   return (
     <>
       <header className="site-header">
@@ -33,6 +37,7 @@ export default function Header() {
             <button>Search</button>
           </form>
           <div className="acts">
+            {user ? <UserMenu username={user.username} /> : hasSupabase && <Link className="btn btn-g" href="/signin">Sign in</Link>}
             <Link className="btn btn-y" href="/sell">+ <span className="sell-txt">List a card</span></Link>
           </div>
         </div>

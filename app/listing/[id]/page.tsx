@@ -1,21 +1,25 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { CSSProperties } from "react";
+import Gallery from "@/components/Gallery";
 import { Art, Price, shippingText } from "@/components/ListingTile";
-import { getListing, money } from "@/lib/listings";
+import { getListing, listingTitle, money } from "@/lib/listings";
 import { SELLER_FEE, TRADE_FEE, setByName } from "@/lib/sets";
+import { currentUser } from "@/lib/supabase/server";
 
 export default async function ListingPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const l = await getListing(id);
-  if (!l) notFound();
+  const [l, user] = await Promise.all([getListing(id), currentUser()]);
+  if (!l || l.status === "removed") notFound();
+  const mine = Boolean(user && l.seller_id === user.id);
+  const closed = l.status === "sold" || l.status === "traded";
   const s = setByName(l.set_name);
 
   return (
     <main className="wrap">
       <Link className="back" href="/">← Back to all cards</Link>
       <div className="detail">
-        <div><div className="thumb"><Art l={l} /></div></div>
+        <div>{l.photos.length ? <Gallery photos={l.photos} alt={listingTitle(l)} /> : <div className="thumb"><Art l={l} /></div>}</div>
         <div>
           <h1>{l.name}</h1>
           <p className="muted" style={{ fontSize: 15, margin: "0 0 14px" }}>
@@ -31,11 +35,13 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
           <div className="row"><span>Seller</span><span>@{l.seller} · ★ {l.seller_rating.toFixed(1)}</span></div>
           <div className="row"><span>Ships from</span><span>{l.location}</span></div>
 
-          {/* Buying and trading get wired up once accounts and payments are connected. */}
-          <div className="btns">
+          {closed && <div className="note" role="status">This card has been {l.status}. It&apos;s no longer available.</div>}
+          {mine && <div className="note">This is your listing. <Link href="/my-listings">Manage it in My listings</Link>.</div>}
+          {/* Buying and trading get wired up once payments are connected. */}
+          {!closed && !mine && <div className="btns">
             {l.mode !== "trade" && <><button className="btn btn-a" disabled title="Coming soon">Buy now</button><button className="btn btn-o" disabled title="Coming soon">Make an offer</button></>}
             {l.mode !== "sale" && <button className="btn btn-gr" disabled title="Coming soon">Offer a trade</button>}
-          </div>
+          </div>}
           <div className="note">
             {l.mode === "trade"
               ? `Trades are protected: both cards ship with tracking, and each trader pays a flat $${TRADE_FEE} fee.`

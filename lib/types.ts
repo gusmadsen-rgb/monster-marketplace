@@ -15,6 +15,10 @@ export type Listing = {
   price: number;
   holo: boolean;
   sealed: boolean;
+  /** Public photo URLs, first one is the cover */
+  photos: string[];
+  seller_id?: string;
+  status?: string;
   mode: ListingMode;
   seller: string;
   seller_rating: number;

@@ -17,7 +17,7 @@ Without database keys the site runs in **preview mode** with example listings.
 ## Connect the database (Supabase)
 
 1. Create a free project at supabase.com.
-2. In the project: SQL Editor → New query → paste `supabase/schema.sql` → Run.
+2. In the project: SQL Editor → New query → paste `supabase/schema.sql` → Run. Then do the same with `supabase/02_accounts_and_photos.sql`.
 3. Copy `.env.example` to `.env.local` and fill in the two values from Project Settings → API.
 
 ## What's built
@@ -27,8 +27,11 @@ Without database keys the site runs in **preview mode** with example listings.
 - Search, sorting, shareable filter links
 - Listing pages and the "List a card" form with the fee calculator
 
+- Accounts: sign up, sign in, sign out
+- Listing cards with up to 6 photos, saved to the database
+- My listings: mark sold / traded, relist, delete
+
 ## Next up
 
-1. Accounts (sign up / sign in) and saving listings with photos
-2. Stripe Connect checkout that takes the 6% fee automatically
+1. Stripe Connect checkout that takes the 6% fee automatically
 3. Trade offers, messaging, ratings

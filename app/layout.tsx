@@ -7,6 +7,9 @@ import "./globals.css";
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const rubik = Rubik({ subsets: ["latin"], weight: ["500", "700", "800"], variable: "--font-rubik" });
 
+// Every page checks who is signed in, so render on each request.
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Monster Marketplace — buy, sell and trade cards",
   description: "A marketplace for collectors to buy, sell and trade trading cards, organised by set.",

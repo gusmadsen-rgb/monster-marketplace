@@ -2,11 +2,11 @@ import { createClient } from "@supabase/supabase-js";
 import { SEED_LISTINGS } from "./seed";
 import { setByName } from "./sets";
 import type { Filters, Listing } from "./types";
+import { SUPABASE_KEY, SUPABASE_URL, hasSupabase } from "./supabase/env";
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-/** Real database when keys are configured, otherwise the example listings. */
-export const supabase = url && key ? createClient(url, key) : null;
+
+/** Real database when keys are configured, otherwise the example listings. Read-only, as a logged-out visitor. */
+export const supabase = hasSupabase ? createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } }) : null;
 export const usingDemoData = !supabase;
 
 /** "PSA 6" -> "PSA ≤7" so low grades match the "≤7" filter button. */
@@ -21,9 +21,9 @@ export const listingTitle = (l: Listing) =>
 
 async function allListings(): Promise<Listing[]> {
   if (!supabase) return SEED_LISTINGS;
-  const { data, error } = await supabase.from("listings_public").select("*").eq("status", "active").limit(500);
+  const { data, error } = await supabase.from("listings_public").select("*").eq("status", "active").order("created_at", { ascending: false }).limit(500);
   if (error) throw error;
-  return data as Listing[];
+  return (data as Listing[]).map((l) => ({ ...l, price: Number(l.price), seller_rating: Number(l.seller_rating) }));
 }
 
 export function matches(l: Listing, f: Filters, ignoreMode = false) {
@@ -67,8 +67,9 @@ export async function setCounts() {
 
 export async function getListing(id: string): Promise<Listing | null> {
   if (!supabase) return SEED_LISTINGS.find((l) => l.id === id) ?? null;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const { data } = await supabase.from("listings_public").select("*").eq("id", id).maybeSingle();
-  return (data as Listing) ?? null;
+  return data ? { ...(data as Listing), price: Number(data.price), seller_rating: Number(data.seller_rating) } : null;
 }
 
 type SP = Record<string, string | string[] | undefined>;

@@ -17,6 +17,10 @@ export function Price({ l, big }: { l: Listing; big?: boolean }) {
 }
 
 export function Art({ l }: { l: Listing }) {
+  if (l.photos?.length) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img className="photo" src={l.photos[0]} alt={listingTitle(l)} loading="lazy" />;
+  }
   return <CardArt name={l.name} setName={l.set_name} number={l.card_number} hp={l.hp} energy={l.energy} holo={l.holo} sealed={l.sealed} />;
 }
 
