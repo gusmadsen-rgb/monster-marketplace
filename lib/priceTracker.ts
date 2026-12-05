@@ -32,7 +32,8 @@ const prices = (c: Json) => (c.prices ?? {}) as Json;
 const marketPrice = (c: Json) => num(prices(c).market) ?? num(prices(c).marketPrice) ?? null;
 const isHolo = (c: Json) => /holo/i.test(str(prices(c).primaryPrinting) + " " + str(c.rarity));
 const setRowName = (s: Json) => str(s.name ?? s.setName);
-const setRowId = (s: Json) => str(s.tcgPlayerId ?? s.setId ?? s.groupId ?? s.id);
+// Cards carry the numeric TCGplayer set id (e.g. 604 = Base Set), so prefer tcgPlayerNumericId over the "base-set" slug.
+const setRowId = (s: Json) => str(s.tcgPlayerNumericId ?? s.groupId ?? s.setId ?? s.tcgPlayerId ?? s.id);
 
 type Call = { status: number; body: unknown; credits: Record<string, string> };
 
@@ -79,7 +80,7 @@ export async function lookupPrice(setName: string, number: string, allSetNames: 
   // Credits are charged per card returned, so ask for only a handful.
   for (const s of candidates) {
     const searches = [...new Set([number.trim(), cardNumberOnly(number)])];
-    const tries: Record<string, string>[] = searches.map((q) => ({ setId: setRowId(s), search: q, limit: "8" }));
+    const tries: Record<string, string>[] = searches.map((q, i) => ({ setId: setRowId(s), search: q, limit: i ? "6" : "3" }));
     for (const params of tries) {
       let c: Call;
       try { c = await call("/cards", params); } catch (e) { return done({ found: false, reason: "unavailable", detail: String(e) }); }
