@@ -114,8 +114,8 @@ export async function releasePayment(orderId: string, buyerId: string) {
   }
   const transfer = await s.transfers.create({
     amount: cents(Number(data.seller_amount)), currency: "usd", destination: acct.stripe_account_id,
-    source_transaction: charge ?? undefined, transfer_group: `order_${data.id}`,
+    source_transaction: charge ?? undefined, // the payment already carries its transfer group
     metadata: { order_id: data.id },
-  }, { idempotencyKey: `release-${data.id}` });
+  }, { idempotencyKey: `release2-${data.id}` });
   await db.from("orders").update({ status: "completed", transfer_id: transfer.id, completed_at: new Date().toISOString() }).eq("id", data.id);
 }
