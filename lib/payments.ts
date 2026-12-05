@@ -106,9 +106,15 @@ export async function releasePayment(orderId: string, buyerId: string) {
   if (!data || data.status === "completed" || data.status === "refunded") return;
   const acct = await sellerAccount(data.seller_id);
   if (!acct) throw new Error("The seller has no payout account.");
+  // Pay the seller out of this order's own payment (so it works even before that money has settled).
+  let charge = data.charge_id as string | null;
+  if (!charge && data.payment_intent) {
+    const pi = await s.paymentIntents.retrieve(data.payment_intent);
+    charge = typeof pi.latest_charge === "string" ? pi.latest_charge : pi.latest_charge?.id ?? null;
+  }
   const transfer = await s.transfers.create({
     amount: cents(Number(data.seller_amount)), currency: "usd", destination: acct.stripe_account_id,
-    source_transaction: data.charge_id ?? undefined, transfer_group: `order_${data.id}`,
+    source_transaction: charge ?? undefined, transfer_group: `order_${data.id}`,
     metadata: { order_id: data.id },
   }, { idempotencyKey: `release-${data.id}` });
   await db.from("orders").update({ status: "completed", transfer_id: transfer.id, completed_at: new Date().toISOString() }).eq("id", data.id);

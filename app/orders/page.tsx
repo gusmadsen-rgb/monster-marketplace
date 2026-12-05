@@ -63,6 +63,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   return (
     <main className="wrap">
       <h1 style={{ marginTop: 28 }}>Orders</h1>
+      {sp.error && <div className="note error" role="alert">Something went wrong: {sp.error}</div>}
+      {sp.released && <div className="note" role="status">✓ Thanks! The seller has been paid.</div>}
       {justPaid && justPaid.status !== "refunded" && (
         <div className="note" role="status">🎉 Payment received for <b>{justPaid.title}</b>. The seller has been told to ship it. Your money is held safely until you confirm it arrived.</div>
       )}
