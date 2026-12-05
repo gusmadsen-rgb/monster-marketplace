@@ -29,6 +29,8 @@ export default function UserMenu({ username }: { username: string }) {
       {open && (
         <div className="usermenu-list">
           <Link href="/my-listings" onClick={() => setOpen(false)}>My listings</Link>
+          <Link href="/orders" onClick={() => setOpen(false)}>Orders</Link>
+          <Link href="/payouts" onClick={() => setOpen(false)}>Payouts</Link>
           <button onClick={signOut}>Sign out</button>
         </div>
       )}

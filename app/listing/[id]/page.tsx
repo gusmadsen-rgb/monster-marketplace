@@ -5,15 +5,25 @@ import Gallery from "@/components/Gallery";
 import { Art, Price, shippingText } from "@/components/ListingTile";
 import { getListing, listingTitle, money } from "@/lib/listings";
 import { FEE_PERCENT, KEEP_PROMISE, SELLER_FEE, TRADE_PROMISE, setByName } from "@/lib/sets";
+import { paymentsReady, sellerCanBePaid } from "@/lib/payments";
 import { currentUser } from "@/lib/supabase/server";
 
-export default async function ListingPage({ params }: { params: Promise<{ id: string }> }) {
+const ERRORS: Record<string, string> = {
+  gone: "Sorry, this card is no longer available.",
+  own: "This is your own listing.",
+  seller: "This seller hasn't finished setting up payouts yet, so the card can't be bought right now.",
+  unavailable: "Checkout isn't available right now. Please try again soon.",
+};
+
+export default async function ListingPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string>> }) {
   const { id } = await params;
+  const error = ERRORS[(await searchParams).error ?? ""];
   const [l, user] = await Promise.all([getListing(id), currentUser()]);
   if (!l || l.status === "removed") notFound();
   const mine = Boolean(user && l.seller_id === user.id);
   const closed = l.status === "sold" || l.status === "traded";
   const s = setByName(l.set_name);
+  const canBuy = !closed && !mine && l.mode !== "trade" && Boolean(l.seller_id) && (await sellerCanBePaid(l.seller_id!));
 
   return (
     <main className="wrap">
@@ -42,17 +52,23 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
               <Link className="btn btn-o" href="/my-listings">My listings</Link>
             </div>
           )}
-          {/* Buying and trading get wired up once payments are connected. */}
+          {error && <div className="note error" role="alert">{error}</div>}
           {!closed && !mine && <div className="btns">
-            {l.mode !== "trade" && <><button className="btn btn-a" disabled title="Coming soon">Buy now</button><button className="btn btn-o" disabled title="Coming soon">Make an offer</button></>}
+            {l.mode !== "trade" && (canBuy
+              ? <form action="/api/checkout" method="post"><input type="hidden" name="listing" value={l.id} /><button className="btn btn-a">{user ? "Buy now" : "Sign in to buy"}</button></form>
+              : <button className="btn btn-a" disabled title="Not available yet">Buy now</button>)}
             {l.mode !== "sale" && <button className="btn btn-gr" disabled title="Coming soon">Offer a trade</button>}
           </div>}
+          {mine && l.mode !== "trade" && !closed && paymentsReady && !(await sellerCanBePaid(user!.id)) && (
+            <div className="note">Buyers can&apos;t pay you yet. <Link href="/payouts">Set up payouts</Link> to start selling.</div>
+          )}
           <div className="note">
             {l.mode === "trade"
               ? `Trades are protected: both cards ship with tracking. ${TRADE_PROMISE}`
               : `Your payment is held until the card arrives as described. The seller receives ${money(+(l.price * (1 - SELLER_FEE)).toFixed(2))} after the ${FEE_PERCENT} fee. ${KEEP_PROMISE}`}
           </div>
-          <p className="muted">Buying and trading open once checkout is connected.</p>
+          {!canBuy && !closed && !mine && l.mode !== "trade" && <p className="muted">{paymentsReady ? "This seller is still setting up payouts." : "Checkout opens soon."}</p>}
+          {l.mode !== "sale" && <p className="muted">Trade offers are coming soon.</p>}
         </div>
       </div>
     </main>
