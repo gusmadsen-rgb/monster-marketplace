@@ -1,16 +1,16 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { cardNumberOnly } from "@/lib/pricing";
+import { lookupPrice } from "@/lib/priceTracker";
 import { SETS } from "@/lib/sets";
-import { lookupMarketPrice } from "@/lib/tcgplayer";
 
-// Current TCGplayer market price (ungraded, Near Mint) for a set + card number.
-// Open /api/price?set=Base%20Set&number=4/102 in a browser to check the lookup directly.
+// Current market price (ungraded, Near Mint) for a set + card number, from PokemonPriceTracker.
+// Check it in a browser: /api/price?set=Base%20Set&number=4/102  (add &debug=1 to see the raw answer)
 export async function GET(req: NextRequest) {
   const setName = req.nextUrl.searchParams.get("set")?.trim() ?? "";
   const number = req.nextUrl.searchParams.get("number") ?? "";
+  const debug = req.nextUrl.searchParams.get("debug") === "1";
   if (!SETS.some((s) => s.name === setName) || !/^[A-Za-z0-9-]{1,10}$/.test(cardNumberOnly(number))) {
     return NextResponse.json({ found: false, reason: "need-details" });
   }
-  const result = await lookupMarketPrice(setName, number, SETS.map((s) => s.name));
-  return NextResponse.json(result);
+  return NextResponse.json(await lookupPrice(setName, number, SETS.map((s) => s.name), debug));
 }
