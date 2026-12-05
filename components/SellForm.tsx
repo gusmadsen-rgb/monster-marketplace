@@ -199,6 +199,7 @@ export default function SellForm({ userId, initial }: { userId: string | null; i
             {lookup.state === "missing" && (
               <span className="muted">
                 {lookup.reason === "unavailable" || lookup.reason === "not-configured" ? "Price lookup isn't responding right now. You can still set your own price."
+                  : lookup.reason === "sign-in" ? "Sign in again to see suggested prices."
                   : lookup.reason === "no-price" ? "TCGplayer has this card but no recent sales to base a price on. Set your own price."
                   : "We couldn't find that card in this set on TCGplayer. Check the name and number (printed in the bottom corner, like 4/102), or set your own price."}
               </span>
