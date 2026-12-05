@@ -1,9 +1,11 @@
 // Card market prices from PokemonPriceTracker (TCGplayer market data). Needs PRICE_API_KEY (server only).
+// Strategy: find the exact set (their set ids are TCGplayer group ids), then the card number inside that set.
 import { cardNumberOnly } from "./pricing";
 import { matchGroups } from "./tcgplayer";
 
-const API = "https://www.pokemonpricetracker.com/api/v2/cards";
+const API = "https://www.pokemonpricetracker.com/api/v2";
 const TWELVE_HOURS = 60 * 60 * 12;
+const ONE_DAY = 60 * 60 * 24;
 
 type Json = Record<string, unknown>;
 
@@ -14,8 +16,8 @@ export type LookupResult =
 const str = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v) : "");
 const num = (v: unknown) => (typeof v === "number" && v > 0 ? v : typeof v === "string" && Number(v) > 0 ? Number(v) : null);
 
-/** The guides show a few shapes ({ data: [...] }, { data: {...} }, or a bare list); accept any of them. */
-function cardsFrom(body: unknown): Json[] {
+/** Accepts { data: [...] }, { data: {...} } or a bare list. */
+function rowsFrom(body: unknown): Json[] {
   const b = body as Json;
   const d = (b && typeof b === "object" && "data" in b ? b.data : body) as unknown;
   if (Array.isArray(d)) return d as Json[];
@@ -23,49 +25,74 @@ function cardsFrom(body: unknown): Json[] {
   return [];
 }
 
-const cardNumber = (c: Json) => str(c.cardNumber ?? c.number ?? c.card_number);
-const cardSet = (c: Json) => str(c.setName ?? c.set_name ?? (c.set as Json | undefined)?.name ?? c.set);
-const marketPrice = (c: Json) => {
-  const p = (c.prices ?? {}) as Json;
-  return num(p.market) ?? num(p.marketPrice) ?? num(c.marketPrice) ?? num(p.mid) ?? null;
-};
+// Field names as seen in real responses: cardNumber "99/149", setName "SM Base Set", setId 1863, prices.market, prices.primaryPrinting.
+const cardNumber = (c: Json) => str(c.cardNumber ?? c.number);
+const cardSet = (c: Json) => str(c.setName ?? (c.set as Json | undefined)?.name);
+const prices = (c: Json) => (c.prices ?? {}) as Json;
+const marketPrice = (c: Json) => num(prices(c).market) ?? num(prices(c).marketPrice) ?? null;
+const isHolo = (c: Json) => /holo/i.test(str(prices(c).primaryPrinting) + " " + str(c.rarity));
+const setRowName = (s: Json) => str(s.name ?? s.setName);
+const setRowId = (s: Json) => str(s.tcgPlayerId ?? s.setId ?? s.groupId ?? s.id);
 
-async function query(params: Record<string, string>) {
-  const key = process.env.PRICE_API_KEY;
-  const url = `${API}?${new URLSearchParams({ limit: "25", ...params })}`;
+type Call = { status: number; body: unknown; credits: Record<string, string> };
+
+async function call(path: string, params: Record<string, string>, revalidate = TWELVE_HOURS): Promise<Call> {
+  const url = `${API}${path}?${new URLSearchParams(params)}`;
   const res = await fetch(url, {
-    headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
-    signal: AbortSignal.timeout(12000),
-    next: { revalidate: TWELVE_HOURS }, // remember each answer for 12 hours to save daily lookups
+    headers: { Authorization: `Bearer ${process.env.PRICE_API_KEY}`, Accept: "application/json" },
+    signal: AbortSignal.timeout(15000),
+    next: { revalidate }, // remember answers so repeat lookups don't use up the daily allowance
   });
-  const body = res.ok ? await res.json() : await res.text();
-  return { status: res.status, body };
+  const credits: Record<string, string> = {};
+  res.headers.forEach((v, k) => { if (/credit|ratelimit|remaining|limit/i.test(k)) credits[k] = v; });
+  const body = res.ok ? await res.json().catch(() => null) : await res.text().catch(() => "");
+  return { status: res.status, body, credits };
+}
+
+function refused(c: Call): LookupResult | null {
+  if (c.status === 401 || c.status === 403) return { found: false, reason: "unavailable", detail: `Price service refused the API key (HTTP ${c.status}). Check PRICE_API_KEY in Vercel.` };
+  if (c.status === 429) return { found: false, reason: "unavailable", detail: "Daily price lookup limit reached (HTTP 429). Try again tomorrow." };
+  return null;
 }
 
 export async function lookupPrice(setName: string, number: string, allSetNames: string[], debug = false) {
   if (!process.env.PRICE_API_KEY) return { found: false, reason: "not-configured" } as LookupResult;
   const wanted = cardNumberOnly(number).toLowerCase();
-  const attempts: Record<string, string>[] = [{ setName, search: wanted }, { search: `${setName} ${wanted}` }];
-  const log: unknown[] = [];
+  const log: Json[] = [];
+  const done = (r: LookupResult) => (debug ? { ...r, log } : r);
+  const note = (step: string, c: Call, rows: Json[], show: (r: Json) => string) =>
+    debug && log.push({ step, status: c.status, credits: c.credits, count: rows.length, first: rows.slice(0, 5).map(show), raw: typeof c.body === "string" ? c.body.slice(0, 300) : undefined });
 
-  for (const params of attempts) {
-    let r: Awaited<ReturnType<typeof query>>;
-    try { r = await query(params); } catch (e) { return { found: false, reason: "unavailable", detail: String(e) } as LookupResult; }
-    if (debug) log.push({ params, status: r.status, sample: JSON.stringify(cardsFrom(r.body).slice(0, 2) || r.body).slice(0, 4000), raw: typeof r.body === "string" ? r.body.slice(0, 500) : undefined });
-    if (r.status === 401 || r.status === 403) return { found: false, reason: "unavailable", detail: `Price service refused the API key (HTTP ${r.status}). Check PRICE_API_KEY in Vercel.`, ...(debug ? { log } : {}) };
-    if (r.status === 429) return { found: false, reason: "unavailable", detail: "Daily price lookup limit reached (HTTP 429).", ...(debug ? { log } : {}) };
-    if (r.status >= 400) continue;
+  // 1. Find the set's id. The full set list changes rarely, so it's remembered for a day.
+  let setsCall: Call;
+  try { setsCall = await call("/sets", { limit: "1000" }, ONE_DAY); } catch (e) { return done({ found: false, reason: "unavailable", detail: String(e) }); }
+  const bad = refused(setsCall);
+  if (bad) return done(bad);
+  const sets = rowsFrom(setsCall.body);
+  note("sets", setsCall, sets, (s) => `${setRowId(s)} ${setRowName(s)}`);
+  const candidates = matchGroups(setName, sets.map((s, i) => ({ groupId: i, name: setRowName(s) })), allSetNames)
+    .map((g) => sets[g.groupId]).filter((s) => setRowId(s)).slice(0, 3);
+  if (debug) log.push({ step: "matched sets", sets: candidates.map((s) => `${setRowId(s)} ${setRowName(s)}`) });
+  if (!candidates.length) return done({ found: false, reason: sets.length ? "set-not-found" : "unavailable", detail: sets.length ? undefined : "Set list came back empty." });
 
-    const cards = cardsFrom(r.body).filter((c) => cardNumberOnly(cardNumber(c)).toLowerCase() === wanted);
-    // Make sure it's the right set (TCGplayer-style names like "SWSH07: Evolving Skies" are fine).
-    const inSet = cards.filter((c) => matchGroups(setName, [{ groupId: 0, name: cardSet(c) }], allSetNames).length > 0);
-    for (const c of inSet.length ? inSet : []) {
-      const market = marketPrice(c);
-      if (market) {
-        return { found: true, name: str(c.name), market, holo: /holo/i.test(str(c.rarity) + str(c.printing) + str(c.variant)), set: cardSet(c), ...(debug ? { log } : {}) } as LookupResult;
-      }
+  // 2. Look for the card number inside each matching set (main set first, then e.g. "Shiny Vault").
+  for (const s of candidates) {
+    const tries: Record<string, string>[] = [
+      { setId: setRowId(s), search: number.trim(), limit: "50" },
+      { setId: setRowId(s), fetchAllInSet: "true", limit: "500" },
+    ];
+    for (const params of tries) {
+      let c: Call;
+      try { c = await call("/cards", params); } catch (e) { return done({ found: false, reason: "unavailable", detail: String(e) }); }
+      const stop = refused(c);
+      if (stop) return done(stop);
+      const rows = rowsFrom(c.body);
+      note(`cards ${JSON.stringify(params)}`, c, rows, (r) => `${cardNumber(r)} ${str(r.name)} [${cardSet(r)}] $${marketPrice(r) ?? "-"}`);
+      const hits = rows.filter((r) => cardNumberOnly(cardNumber(r)).toLowerCase() === wanted);
+      const priced = hits.find((r) => marketPrice(r));
+      if (priced) return done({ found: true, name: str(priced.name), market: marketPrice(priced)!, holo: isHolo(priced), set: cardSet(priced) });
+      if (hits.length) return done({ found: false, reason: "no-price" });
     }
-    if (inSet.length) return { found: false, reason: "no-price", ...(debug ? { log } : {}) } as LookupResult;
   }
-  return { found: false, reason: "card-not-found", ...(debug ? { log } : {}) } as LookupResult;
+  return done({ found: false, reason: "card-not-found" });
 }
