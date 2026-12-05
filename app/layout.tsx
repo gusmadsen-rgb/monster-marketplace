@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter, Rubik } from "next/font/google";
 import Header from "@/components/Header";
 import { usingDemoData } from "@/lib/listings";
+import { KEEP_PROMISE } from "@/lib/sets";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
@@ -25,7 +26,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         )}
         {children}
         <footer className="site-footer">
-          <div className="wrap">© {new Date().getFullYear()} Monster Marketplace. Not affiliated with any card publisher.</div>
+          <div className="wrap"><strong style={{ color: "var(--ink)" }}>{KEEP_PROMISE}</strong> Sellers pay a flat 15% fee on sales, nothing to list. · © {new Date().getFullYear()} Monster Marketplace. Not affiliated with any card publisher.</div>
         </footer>
       </body>
     </html>

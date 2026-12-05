@@ -27,6 +27,7 @@ export default function SignInForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [showPw, setShowPw] = useState(false);
 
   if (!hasSupabase) return <p>Accounts open once the database is connected.</p>;
 
@@ -87,7 +88,16 @@ export default function SignInForm() {
       <label className="lbl" htmlFor="email">Email</label>
       <input id="email" name="email" type="email" required autoComplete="email" />
       <label className="lbl" htmlFor="password">Password</label>
-      <input id="password" name="password" type="password" required minLength={6} autoComplete={mode === "in" ? "current-password" : "new-password"} />
+      <div className="pw">
+        <input id="password" name="password" type={showPw ? "text" : "password"} required minLength={6} autoComplete={mode === "in" ? "current-password" : "new-password"} />
+        <button type="button" className="pw-eye" onClick={() => setShowPw(!showPw)} aria-label={showPw ? "Hide password" : "Show password"} aria-pressed={showPw} title={showPw ? "Hide password" : "Show password"}>
+          {showPw ? (
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.1A10.4 10.4 0 0 1 12 5c5 0 9 4.5 10 7a13 13 0 0 1-3.1 4.3M6.2 6.2A13.4 13.4 0 0 0 2 12c1 2.5 5 7 10 7a9.9 9.9 0 0 0 4.1-.9" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          ) : (
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M2 12c1-2.5 5-7 10-7s9 4.5 10 7c-1 2.5-5 7-10 7S3 14.5 2 12z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
+          )}
+        </button>
+      </div>
       {error && <div className="note error" role="alert">{error}</div>}
       {notice && <div className="note" role="status">{notice}</div>}
       <div className="btns">

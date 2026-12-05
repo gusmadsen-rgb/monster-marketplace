@@ -1,7 +1,7 @@
 # Monster Marketplace
 
 A marketplace where collectors buy, sell and trade trading cards, organised by set.
-Sellers pay a 6% fee on sales; trades cost a flat $1 per trader.
+Sellers keep 85% of every sale (15% platform fee); trades cost a flat $1 per trader.
 
 ## Run it on your computer
 
@@ -33,5 +33,5 @@ Without database keys the site runs in **preview mode** with example listings.
 
 ## Next up
 
-1. Stripe Connect checkout that takes the 6% fee automatically
+1. Stripe Connect checkout that takes the 15% fee automatically
 3. Trade offers, messaging, ratings

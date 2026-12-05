@@ -36,5 +36,9 @@ export const GRADES = ["10", "9.5", "9", "8.5", "8", "≤7"] as const;
 /** PSA does not issue 9.5 grades. */
 export const gradeExists = (grader: string, grade: string) => !(grader === "PSA" && grade === "9.5");
 
-export const SELLER_FEE = 0.06;
+/** Platform fee on every sale. Sellers keep the rest: "You keep 85%, every card, every time." */
+export const SELLER_FEE = 0.15;
+export const SELLER_KEEPS = "85%";
+export const FEE_PERCENT = "15%";
+export const KEEP_PROMISE = "You keep 85%, every card, every time.";
 export const TRADE_FEE = 1;

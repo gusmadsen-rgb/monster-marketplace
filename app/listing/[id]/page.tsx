@@ -4,7 +4,7 @@ import type { CSSProperties } from "react";
 import Gallery from "@/components/Gallery";
 import { Art, Price, shippingText } from "@/components/ListingTile";
 import { getListing, listingTitle, money } from "@/lib/listings";
-import { SELLER_FEE, TRADE_FEE, setByName } from "@/lib/sets";
+import { FEE_PERCENT, KEEP_PROMISE, SELLER_FEE, TRADE_FEE, setByName } from "@/lib/sets";
 import { currentUser } from "@/lib/supabase/server";
 
 export default async function ListingPage({ params }: { params: Promise<{ id: string }> }) {
@@ -36,7 +36,12 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
           <div className="row"><span>Ships from</span><span>{l.location}</span></div>
 
           {closed && <div className="note" role="status">This card has been {l.status}. It&apos;s no longer available.</div>}
-          {mine && <div className="note">This is your listing. <Link href="/my-listings">Manage it in My listings</Link>.</div>}
+          {mine && (
+            <div className="btns">
+              <Link className="btn btn-a" href={`/listing/${l.id}/edit`}>Edit listing</Link>
+              <Link className="btn btn-o" href="/my-listings">My listings</Link>
+            </div>
+          )}
           {/* Buying and trading get wired up once payments are connected. */}
           {!closed && !mine && <div className="btns">
             {l.mode !== "trade" && <><button className="btn btn-a" disabled title="Coming soon">Buy now</button><button className="btn btn-o" disabled title="Coming soon">Make an offer</button></>}
@@ -45,7 +50,7 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
           <div className="note">
             {l.mode === "trade"
               ? `Trades are protected: both cards ship with tracking, and each trader pays a flat $${TRADE_FEE} fee.`
-              : `Your payment is held until the card arrives as described. The seller receives ${money(+(l.price * (1 - SELLER_FEE)).toFixed(2))} after the 6% fee.`}
+              : `Your payment is held until the card arrives as described. The seller receives ${money(+(l.price * (1 - SELLER_FEE)).toFixed(2))} after the ${FEE_PERCENT} fee. ${KEEP_PROMISE}`}
           </div>
           <p className="muted">Buying and trading open once checkout is connected.</p>
         </div>

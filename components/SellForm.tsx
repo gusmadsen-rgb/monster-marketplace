@@ -4,82 +4,132 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import CardArt from "@/components/CardArt";
 import { money } from "@/lib/listings";
-import { CONDITIONS, GRADERS, GRADES, SELLER_FEE, SETS, TRADE_FEE, gradeExists } from "@/lib/sets";
+import { suggestPrice } from "@/lib/pricing";
+import { CONDITIONS, FEE_PERCENT, GRADERS, GRADES, KEEP_PROMISE, SELLER_FEE, SETS, TRADE_FEE, gradeExists } from "@/lib/sets";
 import { browserClient } from "@/lib/supabase/browser";
 import { PHOTO_BUCKET } from "@/lib/supabase/env";
-import type { Energy, ListingMode } from "@/lib/types";
+import type { Energy, Listing, ListingMode } from "@/lib/types";
 
 const GRADE_OPTIONS = ["Raw", ...GRADERS.flatMap((c) => GRADES.filter((g) => g !== "≤7" && gradeExists(c, g)).map((g) => `${c} ${g}`))];
 const ENERGIES: Energy[] = ["Fire", "Water", "Grass", "Electric", "Psychic", "Dragon", "Dark"];
 const MAX_PHOTOS = 6;
 const MAX_BYTES = 5 * 1024 * 1024;
 
-/** userId is null in preview mode (no database connected). */
-export default function SellForm({ userId }: { userId: string | null }) {
+type Lookup =
+  | { state: "idle" }
+  | { state: "loading" }
+  | { state: "found"; name: string; market: number; holo: boolean; updatedAt: string | null }
+  | { state: "missing"; reason: string };
+
+/** A photo already saved (url) or a new one picked from the device (file). */
+type Photo = { url: string; file?: File };
+
+/**
+ * New listing when `initial` is absent; editing an existing listing otherwise.
+ * userId is null in preview mode (no database connected).
+ */
+export default function SellForm({ userId, initial }: { userId: string | null; initial?: Listing }) {
   const router = useRouter();
-  const [mode, setMode] = useState<ListingMode>("sale");
-  const [name, setName] = useState("");
-  const [setName_, setSetName] = useState(SETS[0].name);
-  const [number, setNumber] = useState("");
-  const [energy, setEnergy] = useState<Energy>("Electric");
-  const [holo, setHolo] = useState(false);
-  const [sealed, setSealed] = useState(false);
-  const [price, setPrice] = useState("");
-  const [files, setFiles] = useState<File[]>([]);
-  const [previews, setPreviews] = useState<string[]>([]);
+  const editing = Boolean(initial);
+  const [mode, setMode] = useState<ListingMode>(initial?.mode ?? "sale");
+  const [name, setName] = useState(initial?.name ?? "");
+  const [setName_, setSetName] = useState(initial?.set_name ?? SETS[0].name);
+  const [number, setNumber] = useState(initial && !initial.sealed ? initial.card_number : "");
+  const [condition, setCondition] = useState(initial?.condition ?? "Near Mint");
+  const [grade, setGrade] = useState(initial?.grade ?? "Raw");
+  const [energy, setEnergy] = useState<Energy>(initial?.energy ?? "Electric");
+  const [sealed, setSealed] = useState(initial?.sealed ?? false);
+  const [price, setPrice] = useState(initial ? String(initial.price) : "");
+  const [photos, setPhotos] = useState<Photo[]>((initial?.photos ?? []).map((url) => ({ url })));
+  const [lookup, setLookup] = useState<Lookup>({ state: "idle" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const p = Math.max(0, Number(price) || 0);
+  const holo = lookup.state === "found" ? lookup.holo : (initial?.holo ?? false);
 
+  // Free the temporary preview addresses of newly picked photos when they're removed.
+  useEffect(() => () => photos.forEach((ph) => ph.file && URL.revokeObjectURL(ph.url)), []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Look up the market price once the set and card number are filled in (short pause so we don't search on every keystroke).
   useEffect(() => {
-    const urls = files.map((f) => URL.createObjectURL(f));
-    setPreviews(urls);
-    return () => urls.forEach((u) => URL.revokeObjectURL(u));
-  }, [files]);
+    if (sealed || !number.trim()) { setLookup({ state: "idle" }); return; }
+    setLookup({ state: "loading" });
+    const ctrl = new AbortController();
+    const t = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/price?set=${encodeURIComponent(setName_)}&number=${encodeURIComponent(number)}`, { signal: ctrl.signal });
+        const d = await res.json();
+        setLookup(d.found ? { state: "found", name: d.name, market: d.market, holo: d.holo, updatedAt: d.updatedAt } : { state: "missing", reason: d.reason });
+      } catch {
+        if (!ctrl.signal.aborted) setLookup({ state: "missing", reason: "unavailable" });
+      }
+    }, 600);
+    return () => { clearTimeout(t); ctrl.abort(); };
+  }, [setName_, number, sealed]);
+
+  const suggestion = lookup.state === "found" ? suggestPrice(lookup.market, condition, grade) : null;
 
   function addFiles(list: FileList | null) {
     setError("");
     const picked = Array.from(list ?? []);
-    const bad = picked.find((f) => !/^image\/(jpeg|png|webp)$/.test(f.type) || f.size > MAX_BYTES);
+    const okType = (f: File) => /^image\/(jpeg|png|webp)$/.test(f.type) && f.size <= MAX_BYTES;
+    const bad = picked.find((f) => !okType(f));
     if (bad) setError(`"${bad.name}" can't be used. Photos must be JPG, PNG or WebP and under 5 MB.`);
-    const ok = picked.filter((f) => /^image\/(jpeg|png|webp)$/.test(f.type) && f.size <= MAX_BYTES);
-    setFiles((cur) => [...cur, ...ok].slice(0, MAX_PHOTOS));
+    const added = picked.filter(okType).map((file) => ({ url: URL.createObjectURL(file), file }));
+    setPhotos((cur) => [...cur, ...added].slice(0, MAX_PHOTOS));
+  }
+
+  function removePhoto(i: number) {
+    const ph = photos[i];
+    if (ph.file) URL.revokeObjectURL(ph.url);
+    setPhotos(photos.filter((_, j) => j !== i));
   }
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError("");
     if (!userId) { setError("Saving listings needs the database to be connected."); return; }
-    const fd = new FormData(e.currentTarget);
     const supabase = browserClient();
     setBusy(true);
     try {
-      // 1. Upload photos into the seller's own folder.
-      const photos: string[] = [];
-      for (const file of files) {
-        const ext = file.type.split("/")[1].replace("jpeg", "jpg");
+      // 1. Upload any newly added photos into the seller's own folder.
+      const urls: string[] = [];
+      for (const ph of photos) {
+        if (!ph.file) { urls.push(ph.url); continue; }
+        const ext = ph.file.type.split("/")[1].replace("jpeg", "jpg");
         const path = `${userId}/${crypto.randomUUID()}.${ext}`;
-        const { error } = await supabase.storage.from(PHOTO_BUCKET).upload(path, file, { contentType: file.type });
+        const { error } = await supabase.storage.from(PHOTO_BUCKET).upload(path, ph.file, { contentType: ph.file.type });
         if (error) throw new Error(`A photo didn't upload (${error.message}). Please try again.`);
-        photos.push(supabase.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl);
+        urls.push(supabase.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl);
       }
-      // 2. Save the listing.
-      const { data, error } = await supabase.from("listings").insert({
-        seller_id: userId,
+      const row = {
         name: name.trim(),
         set_name: setName_,
         card_number: sealed ? "Sealed" : number.trim(),
         energy,
-        condition: String(fd.get("condition")),
-        grade: sealed ? "Raw" : String(fd.get("grade")),
+        condition,
+        grade: sealed ? "Raw" : grade,
         price: p,
-        holo,
+        holo: sealed ? false : holo,
         sealed,
         mode,
-        photos,
-      }).select("id").single();
-      if (error) throw error;
-      router.push(`/listing/${data.id}`);
+        photos: urls,
+      };
+      // 2. Save the listing.
+      let id = initial?.id;
+      if (initial) {
+        const { error } = await supabase.from("listings").update(row).eq("id", initial.id);
+        if (error) throw error;
+        // Clean up photos the seller removed while editing.
+        const marker = `/${PHOTO_BUCKET}/`;
+        const gone = initial.photos.filter((u) => !urls.includes(u)).map((u) => u.slice(u.indexOf(marker) + marker.length));
+        if (gone.length) await supabase.storage.from(PHOTO_BUCKET).remove(gone);
+      } else {
+        const { data, error } = await supabase.from("listings").insert({ ...row, seller_id: userId }).select("id").single();
+        if (error) throw error;
+        id = data.id;
+      }
+      router.push(`/listing/${id}`);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
@@ -91,15 +141,15 @@ export default function SellForm({ userId }: { userId: string | null }) {
     <div className="detail form">
       <div>
         <div className="thumb">
-          {previews[0]
+          {photos[0]
             // eslint-disable-next-line @next/next/no-img-element
-            ? <img className="photo" src={previews[0]} alt="Cover photo preview" />
+            ? <img className="photo" src={photos[0].url} alt="Cover photo preview" />
             : <CardArt name={name || "Your card"} setName={setName_} number={sealed ? "Sealed" : number} hp={null} energy={energy} holo={holo} sealed={sealed} />}
         </div>
-        <p className="muted">{previews.length ? "The first photo is the cover buyers see." : "Add photos of the front and back. Until then, buyers see this drawing."}</p>
+        <p className="muted">{photos.length ? "The first photo is the cover buyers see." : "Add photos of the front and back. Until then, buyers see this drawing."}</p>
       </div>
       <form onSubmit={submit}>
-        <h1>List a card</h1>
+        <h1>{editing ? "Edit listing" : "List a card"}</h1>
         <label className="lbl">I want to</label>
         <div className="seg">
           {(["sale", "trade", "both"] as const).map((m) => (
@@ -109,42 +159,72 @@ export default function SellForm({ userId }: { userId: string | null }) {
 
         <label className="lbl">Photos <span className="muted">(up to {MAX_PHOTOS}, front and back recommended)</span></label>
         <div className="uploads">
-          {previews.map((src, i) => (
-            <figure key={src}>
+          {photos.map((ph, i) => (
+            <figure key={ph.url}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={src} alt={`Photo ${i + 1}`} />
-              <button type="button" aria-label={`Remove photo ${i + 1}`} onClick={() => setFiles(files.filter((_, j) => j !== i))}>✕</button>
+              <img src={ph.url} alt={`Photo ${i + 1}`} />
+              <button type="button" aria-label={`Remove photo ${i + 1}`} onClick={() => removePhoto(i)}>✕</button>
             </figure>
           ))}
-          {files.length < MAX_PHOTOS && (
+          {photos.length < MAX_PHOTOS && (
             <label className="dropzone" aria-label="Add photos">+
               <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
             </label>
           )}
         </div>
 
-        <label className="lbl" htmlFor="name">Card name</label>
-        <input id="name" required maxLength={80} placeholder={sealed ? "e.g. Chaos Rising booster box" : "e.g. Charizard"} value={name} onChange={(e) => setName(e.target.value)} />
-        <label className="opt" style={{ marginTop: 10 }}><input type="checkbox" checked={sealed} onChange={(e) => setSealed(e.target.checked)} /> This is sealed product (pack, box or tin)</label>
+        <label className="opt" style={{ marginTop: 14 }}><input type="checkbox" checked={sealed} onChange={(e) => setSealed(e.target.checked)} /> This is sealed product (pack, box or tin)</label>
         <div className="two">
           <div><label className="lbl" htmlFor="set">Set</label>
             <select id="set" value={setName_} onChange={(e) => setSetName(e.target.value)}>{SETS.map((s) => <option key={s.name}>{s.name}</option>)}</select></div>
           {!sealed && <div><label className="lbl" htmlFor="num">Card number</label>
             <input id="num" maxLength={20} placeholder="e.g. 4/102" value={number} onChange={(e) => setNumber(e.target.value)} /></div>}
         </div>
+        <label className="lbl" htmlFor="name">{sealed ? "Product name" : "Card name"}</label>
+        <input id="name" required maxLength={80} placeholder={sealed ? "e.g. Chaos Rising booster box" : "e.g. Charizard"} value={name} onChange={(e) => setName(e.target.value)} />
+        {lookup.state === "found" && !name && (
+          <button type="button" className="linkbtn" onClick={() => setName(lookup.name)}>Use “{lookup.name}”</button>
+        )}
         <div className="two">
           <div><label className="lbl" htmlFor="condition">Condition</label>
-            <select id="condition" name="condition" defaultValue="Near Mint">{CONDITIONS.map((c) => <option key={c}>{c}</option>)}</select></div>
+            <select id="condition" value={condition} onChange={(e) => setCondition(e.target.value)}>{CONDITIONS.map((c) => <option key={c}>{c}</option>)}</select></div>
           {!sealed && <div><label className="lbl" htmlFor="grade">Grading</label>
-            <select id="grade" name="grade">{GRADE_OPTIONS.map((g) => <option key={g}>{g}</option>)}</select></div>}
+            <select id="grade" value={grade} onChange={(e) => setGrade(e.target.value)}>{GRADE_OPTIONS.map((g) => <option key={g}>{g}</option>)}</select></div>}
         </div>
+
+        {!sealed && (
+          <div className="suggest" aria-live="polite">
+            {lookup.state === "idle" && <span className="muted">Enter the set and card number to see a suggested price.</span>}
+            {lookup.state === "loading" && <span className="muted">Looking up market price…</span>}
+            {lookup.state === "missing" && (
+              <span className="muted">
+                {lookup.reason === "unavailable" ? "Price lookup isn't responding right now. You can still set your own price." : "We couldn't find a market price for that set and number. Double-check the card number, or set your own price."}
+              </span>
+            )}
+            {lookup.state === "found" && suggestion && (
+              <>
+                <div className="suggest-top">
+                  <div>
+                    <div className="muted" style={{ fontSize: 13 }}>Suggested price{suggestion.rough ? " (rough estimate)" : ""}</div>
+                    <div className="suggest-price">{money(suggestion.price)}</div>
+                  </div>
+                  <button type="button" className="btn btn-o" onClick={() => setPrice(String(suggestion.price))}>Use this price</button>
+                </div>
+                <div className="muted" style={{ fontSize: 13 }}>
+                  {lookup.name}: market price {money(lookup.market)} (ungraded, Near Mint, TCGplayer). {suggestion.basis}.
+                  {suggestion.rough && " Check recent graded sales before pricing."}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
         <div className="two">
           <div><label className="lbl" htmlFor="price">{mode === "trade" ? "Estimated value (USD)" : "Price (USD)"}</label>
             <input id="price" type="number" min="0.01" max="1000000" step="0.01" required placeholder="0.00" value={price} onChange={(e) => setPrice(e.target.value)} /></div>
-          {!previews.length && <div><label className="lbl" htmlFor="energy">Drawing color</label>
+          {!photos.length && <div><label className="lbl" htmlFor="energy">Drawing color</label>
             <select id="energy" value={energy} onChange={(e) => setEnergy(e.target.value as Energy)}>{ENERGIES.map((t) => <option key={t}>{t}</option>)}</select></div>}
         </div>
-        {!sealed && <label className="opt" style={{ marginTop: 12 }}><input type="checkbox" checked={holo} onChange={(e) => setHolo(e.target.checked)} /> Holo</label>}
 
         <div className="fee">
           {mode === "trade" ? (
@@ -154,14 +234,18 @@ export default function SellForm({ userId }: { userId: string | null }) {
             </>
           ) : (
             <>
+              <div className="promise">{KEEP_PROMISE}</div>
               <div className="row"><span>Buyer pays</span><span>{money(p)}</span></div>
-              <div className="row"><span>Monster Marketplace fee (6%)</span><span>−{money(+(p * SELLER_FEE).toFixed(2))}</span></div>
+              <div className="row"><span>Monster Marketplace fee ({FEE_PERCENT})</span><span>−{money(+(p * SELLER_FEE).toFixed(2))}</span></div>
               <div className="row"><span>You receive{mode === "both" ? " if sold" : ""}</span><span>{money(+(p * (1 - SELLER_FEE)).toFixed(2))}</span></div>
             </>
           )}
         </div>
         {error && <div className="note error" role="alert">{error}</div>}
-        <div className="btns"><button className="btn btn-a" disabled={busy}>{busy ? "Publishing…" : "Publish listing"}</button></div>
+        <div className="btns">
+          <button className="btn btn-a" disabled={busy}>{busy ? "Saving…" : editing ? "Save changes" : "Publish listing"}</button>
+          {editing && <button type="button" className="btn btn-o" disabled={busy} onClick={() => router.back()}>Cancel</button>}
+        </div>
         {!userId && <div className="note">Preview mode: connect the database to publish listings.</div>}
       </form>
     </div>

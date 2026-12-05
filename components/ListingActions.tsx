@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { browserClient } from "@/lib/supabase/browser";
@@ -39,6 +40,7 @@ export default function ListingActions({ id, status, mode, photos }: { id: strin
   }
   return (
     <div className="btns" style={{ marginTop: 0 }}>
+      <Link className="btn btn-o" href={`/listing/${id}/edit`}>Edit</Link>
       {status === "active" ? (
         <button className="btn btn-o" disabled={busy} onClick={() => setStatus(mode === "trade" ? "traded" : "sold")}>
           Mark {mode === "trade" ? "traded" : "sold"}

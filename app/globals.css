@@ -120,6 +120,18 @@ button, select, input { font: inherit; }
 .dropzone { display: grid; place-items: center; width: 76px; height: 76px; border: 2px dashed var(--line); border-radius: 10px; color: var(--mute); cursor: pointer; font-size: 26px; }
 .dropzone input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 
+/* Price suggestion + promise */
+.suggest { margin-top: 14px; background: var(--soft); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 6px; }
+.suggest-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.suggest-price { font: 800 24px var(--display); white-space: nowrap; }
+.promise { font: 700 14px var(--display); background: var(--yel); color: #0b1433; border-radius: 8px; padding: 6px 10px; margin-bottom: 6px; text-align: center; }
+
+/* Password show/hide */
+.pw { position: relative; }
+.pw input { padding-right: 48px !important; }
+.pw-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; display: grid; place-items: center; background: none; border: 0; border-radius: 8px; color: var(--mute); cursor: pointer; }
+.pw-eye:hover, .pw-eye:focus-visible { color: var(--ink); background: var(--soft); }
+
 /* Accounts */
 .auth-box { max-width: 420px; margin: 40px auto 64px; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 28px; }
 .auth-box h1 { font: 800 30px/1.1 var(--display); letter-spacing: -.02em; margin: 0 0 6px; }
