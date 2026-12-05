@@ -52,20 +52,20 @@ export default function SellForm({ userId, initial }: { userId: string | null; i
 
   // Look up the market price once the set and card number are filled in (short pause so we don't search on every keystroke).
   useEffect(() => {
-    if (sealed || !number.trim()) { setLookup({ state: "idle" }); return; }
+    if (sealed || !number.trim() || name.trim().length < 2) { setLookup({ state: "idle" }); return; }
     setLookup({ state: "loading" });
     const ctrl = new AbortController();
     const t = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/price?set=${encodeURIComponent(setName_)}&number=${encodeURIComponent(number)}`, { signal: ctrl.signal });
+        const res = await fetch(`/api/price?set=${encodeURIComponent(setName_)}&number=${encodeURIComponent(number)}&name=${encodeURIComponent(name.trim())}`, { signal: ctrl.signal });
         const d = await res.json();
         setLookup(d.found ? { state: "found", name: d.name, market: d.market, holo: d.holo } : { state: "missing", reason: d.reason });
       } catch {
         if (!ctrl.signal.aborted) setLookup({ state: "missing", reason: "unavailable" });
       }
-    }, 600);
+    }, 900);
     return () => { clearTimeout(t); ctrl.abort(); };
-  }, [setName_, number, sealed]);
+  }, [setName_, number, name, sealed]);
 
   const suggestion = lookup.state === "found" ? suggestPrice(lookup.market, condition, grade) : null;
 
@@ -182,7 +182,7 @@ export default function SellForm({ userId, initial }: { userId: string | null; i
         </div>
         <label className="lbl" htmlFor="name">{sealed ? "Product name" : "Card name"}</label>
         <input id="name" required maxLength={80} placeholder={sealed ? "e.g. Chaos Rising booster box" : "e.g. Charizard"} value={name} onChange={(e) => setName(e.target.value)} />
-        {lookup.state === "found" && !name && (
+        {lookup.state === "found" && name.trim() !== lookup.name && (
           <button type="button" className="linkbtn" onClick={() => setName(lookup.name)}>Use “{lookup.name}”</button>
         )}
         <div className="two">
@@ -194,13 +194,13 @@ export default function SellForm({ userId, initial }: { userId: string | null; i
 
         {!sealed && (
           <div className="suggest" aria-live="polite">
-            {lookup.state === "idle" && <span className="muted">Enter the set and card number to see a suggested price.</span>}
+            {lookup.state === "idle" && <span className="muted">Enter the card name, set and card number to see a suggested price.</span>}
             {lookup.state === "loading" && <span className="muted">Looking up market price…</span>}
             {lookup.state === "missing" && (
               <span className="muted">
                 {lookup.reason === "unavailable" || lookup.reason === "not-configured" ? "Price lookup isn't responding right now. You can still set your own price."
                   : lookup.reason === "no-price" ? "TCGplayer has this card but no recent sales to base a price on. Set your own price."
-                  : "We couldn't find that card number in this set on TCGplayer. Double-check the number (it's printed in the bottom corner, like 4/102), or set your own price."}
+                  : "We couldn't find that card in this set on TCGplayer. Check the name and number (printed in the bottom corner, like 4/102), or set your own price."}
               </span>
             )}
             {lookup.state === "found" && suggestion && (

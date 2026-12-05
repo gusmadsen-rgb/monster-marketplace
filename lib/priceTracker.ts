@@ -11,7 +11,7 @@ type Json = Record<string, unknown>;
 
 export type LookupResult =
   | { found: true; name: string; market: number; holo: boolean; set: string }
-  | { found: false; reason: "set-not-found" | "card-not-found" | "no-price" | "unavailable" | "not-configured"; detail?: string };
+  | { found: false; reason: "need-name" | "set-not-found" | "card-not-found" | "no-price" | "unavailable" | "not-configured"; detail?: string };
 
 const str = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v) : "");
 const num = (v: unknown) => (typeof v === "number" && v > 0 ? v : typeof v === "string" && Number(v) > 0 ? Number(v) : null);
@@ -56,8 +56,9 @@ function refused(c: Call): LookupResult | null {
   return null;
 }
 
-export async function lookupPrice(setName: string, number: string, allSetNames: string[], debug = false) {
+export async function lookupPrice(setName: string, number: string, cardName: string, allSetNames: string[], debug = false) {
   if (!process.env.PRICE_API_KEY) return { found: false, reason: "not-configured" } as LookupResult;
+  if (cardName.trim().length < 2) return { found: false, reason: "need-name" } as LookupResult;
   const wanted = cardNumberOnly(number).toLowerCase();
   const log: Json[] = [];
   const done = (r: LookupResult) => (debug ? { ...r, log } : r);
@@ -76,11 +77,14 @@ export async function lookupPrice(setName: string, number: string, allSetNames: 
   if (debug) log.push({ step: "matched sets", sets: candidates.map((s) => `${setRowId(s)} ${setRowName(s)}`), record: candidates[0] });
   if (!candidates.length) return done({ found: false, reason: sets.length ? "set-not-found" : "unavailable", detail: sets.length ? undefined : "Set list came back empty." });
 
-  // 2. Look for the card number inside each matching set (main set first, then e.g. "Shiny Vault").
-  // Credits are charged per card returned, so ask for only a handful.
+  // 2. Search the set by card name (their search matches names, not numbers), then check the number ourselves.
+  // Each request costs its `limit` in credits, so keep it small.
+  const fullName = cardName.trim().replace(/\s+/g, " ").slice(0, 60);
+  const firstWord = fullName.split(" ")[0];
   for (const s of candidates) {
-    const searches = [...new Set([number.trim(), cardNumberOnly(number)])];
-    const tries: Record<string, string>[] = searches.map((q, i) => ({ setId: setRowId(s), search: q, limit: i ? "6" : "3" }));
+    const searches = [...new Set([fullName, firstWord])].filter((q) => q.length >= 2);
+    const tries: Record<string, string>[] = searches.map((q) => ({ setId: setRowId(s), search: q, limit: "6" }));
+    const inSet = (r: Json) => str(r.setId) === setRowId(s) || cardSet(r) === setRowName(s);
     for (const params of tries) {
       let c: Call;
       try { c = await call("/cards", params); } catch (e) { return done({ found: false, reason: "unavailable", detail: String(e) }); }
@@ -88,7 +92,7 @@ export async function lookupPrice(setName: string, number: string, allSetNames: 
       note(`cards ${JSON.stringify(params)}`, c, rows, (r) => `${cardNumber(r)} ${str(r.name)} [${cardSet(r)}] $${marketPrice(r) ?? "-"}`);
       const stop = refused(c);
       if (stop) return done(stop);
-      const hits = rows.filter((r) => cardNumberOnly(cardNumber(r)).toLowerCase() === wanted);
+      const hits = rows.filter((r) => inSet(r) && cardNumberOnly(cardNumber(r)).toLowerCase() === wanted);
       const priced = hits.find((r) => marketPrice(r));
       if (priced) return done({ found: true, name: str(priced.name), market: marketPrice(priced)!, holo: isHolo(priced), set: cardSet(priced) });
       if (hits.length) return done({ found: false, reason: "no-price" });
