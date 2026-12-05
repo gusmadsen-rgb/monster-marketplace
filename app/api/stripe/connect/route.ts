@@ -16,19 +16,23 @@ export async function POST(req: NextRequest) {
   try {
   let acct = await sellerAccount(data.user.id);
   if (!acct) {
-    const created = await s.accounts.create({
-      type: "express", country: "US", email: data.user.email ?? undefined, business_type: "individual",
-      capabilities: { card_payments: { requested: true }, transfers: { requested: true } },
-      business_profile: { product_description: "Selling Pokémon cards on Monster Marketplace", mcc: "5945" },
+    // Stripe "Accounts v2": a Recipient account receives transfers (we charge the buyer, then pay the seller on delivery).
+    const created = await s.v2.core.accounts.create({
+      contact_email: data.user.email ?? undefined,
+      display_name: (data.user.user_metadata?.username as string | undefined) ?? undefined,
+      dashboard: "express",
+      identity: { country: "US", entity_type: "individual" },
+      configuration: { recipient: { capabilities: { stripe_balance: { stripe_transfers: { requested: true } } } } },
+      defaults: { currency: "usd", responsibilities: { fees_collector: "application", losses_collector: "application" } },
       metadata: { user_id: data.user.id },
     });
     const saved = await db.from("seller_accounts").insert({ user_id: data.user.id, stripe_account_id: created.id });
     if (saved.error) throw new Error(`Database: ${saved.error.message}`);
     acct = { stripe_account_id: created.id, payouts_ready: false };
   }
-  const link = await s.accountLinks.create({
-    account: acct.stripe_account_id, type: "account_onboarding",
-    refresh_url: `${origin}/payouts?retry=1`, return_url: `${origin}/payouts?back=1`,
+  const link = await s.v2.core.accountLinks.create({
+    account: acct.stripe_account_id,
+    use_case: { type: "account_onboarding", account_onboarding: { refresh_url: `${origin}/payouts?retry=1`, return_url: `${origin}/payouts?back=1` } },
   });
   return NextResponse.redirect(link.url, 303);
   } catch (e) {

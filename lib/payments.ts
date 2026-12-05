@@ -24,12 +24,13 @@ export async function sellerAccount(userId: string, refresh = false) {
   if (error) throw new Error(`Database: ${error.message}`);
   if (!data) return null;
   if (!refresh || data.payouts_ready) return data as { stripe_account_id: string; payouts_ready: boolean };
-  const acct = await stripe()!.accounts.retrieve(data.stripe_account_id);
-  const ready = Boolean(acct.details_submitted && acct.payouts_enabled && acct.capabilities?.transfers === "active");
+  const acct = await stripe()!.v2.core.accounts.retrieve(data.stripe_account_id, { include: ["configuration.recipient"] });
+  const status = acct.configuration?.recipient?.capabilities?.stripe_balance?.stripe_transfers?.status;
+  const ready = status === "active";
   if (ready !== data.payouts_ready) {
     await db.from("seller_accounts").update({ payouts_ready: ready, updated_at: new Date().toISOString() }).eq("user_id", userId);
   }
-  return { stripe_account_id: data.stripe_account_id as string, payouts_ready: ready, needsInfo: acct.details_submitted && !ready };
+  return { stripe_account_id: data.stripe_account_id as string, payouts_ready: ready, needsInfo: status === "restricted" || status === "rejected" };
 }
 
 /** Whether buyers can pay this seller right now. */
