@@ -20,7 +20,8 @@ const toOrder = (o: Record<string, unknown>) =>
 export async function sellerAccount(userId: string, refresh = false) {
   const db = adminClient();
   if (!db) return null;
-  const { data } = await db.from("seller_accounts").select("*").eq("user_id", userId).maybeSingle();
+  const { data, error } = await db.from("seller_accounts").select("*").eq("user_id", userId).maybeSingle();
+  if (error) throw new Error(`Database: ${error.message}`);
   if (!data) return null;
   if (!refresh || data.payouts_ready) return data as { stripe_account_id: string; payouts_ready: boolean };
   const acct = await stripe()!.accounts.retrieve(data.stripe_account_id);

@@ -13,15 +13,17 @@ export async function POST(req: NextRequest) {
   if (!paymentsReady) return NextResponse.redirect(`${origin}/payouts?error=setup`, 303);
 
   const s = stripe()!, db = adminClient()!;
+  try {
   let acct = await sellerAccount(data.user.id);
   if (!acct) {
     const created = await s.accounts.create({
       type: "express", country: "US", email: data.user.email ?? undefined, business_type: "individual",
-      capabilities: { transfers: { requested: true } },
+      capabilities: { card_payments: { requested: true }, transfers: { requested: true } },
       business_profile: { product_description: "Selling Pokémon cards on Monster Marketplace", mcc: "5945" },
       metadata: { user_id: data.user.id },
     });
-    await db.from("seller_accounts").insert({ user_id: data.user.id, stripe_account_id: created.id });
+    const saved = await db.from("seller_accounts").insert({ user_id: data.user.id, stripe_account_id: created.id });
+    if (saved.error) throw new Error(`Database: ${saved.error.message}`);
     acct = { stripe_account_id: created.id, payouts_ready: false };
   }
   const link = await s.accountLinks.create({
@@ -29,4 +31,10 @@ export async function POST(req: NextRequest) {
     refresh_url: `${origin}/payouts?retry=1`, return_url: `${origin}/payouts?back=1`,
   });
   return NextResponse.redirect(link.url, 303);
+  } catch (e) {
+    // Show the reason on the Payouts page (only the signed-in member sees it).
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error("payout setup failed:", msg);
+    return NextResponse.redirect(`${origin}/payouts?error=stripe&msg=${encodeURIComponent(msg.slice(0, 300))}`, 303);
+  }
 }

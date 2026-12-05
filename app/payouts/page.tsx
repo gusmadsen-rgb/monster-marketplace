@@ -9,13 +9,15 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
   const user = await currentUser();
   if (!user) redirect("/signin?next=/payouts");
   const sp = await searchParams;
-  const acct = paymentsReady ? await sellerAccount(user.id, true).catch(() => null) : null;
+  let problem = sp.msg ?? "";
+  const acct = paymentsReady ? await sellerAccount(user.id, true).catch((e) => { problem ||= String(e?.message ?? e); return null; }) : null;
 
   return (
     <main className="wrap narrow">
       <h1 style={{ marginTop: 28 }}>Payouts</h1>
       <p className="muted">Get paid for the cards you sell. {KEEP_PROMISE}</p>
-      {!paymentsReady || sp.error ? (
+      {problem && <div className="note error" role="alert">Something went wrong setting up payouts: {problem}</div>}
+      {!paymentsReady ? (
         <div className="note error">Payouts aren&apos;t switched on yet. Please check back soon.</div>
       ) : acct?.payouts_ready ? (
         <>
