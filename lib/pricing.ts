@@ -30,28 +30,5 @@ export function suggestPrice(market: number, condition: string, grade: string): 
   return { price: niceRound(market * g), basis: `${grade} copies typically sell for about ${g.toFixed(1)}× a raw Near Mint copy`, rough: true };
 }
 
-/** Our set names where the card database spells them differently. */
-const SET_ALIASES: Record<string, string> = {
-  "Base Set": "Base",
-  Expedition: "Expedition Base Set",
-  "Pokémon GO": "Pokémon GO",
-};
-export const apiSetName = (name: string) => SET_ALIASES[name] ?? name;
-
 /** "4/102" -> "4", "SV49/SV94" -> "SV49", "TG01" -> "TG01". */
 export const cardNumberOnly = (n: string) => n.trim().split("/")[0].trim().replace(/^0+(?=\d)/, "");
-
-/** Which price variant to use when the database lists several (e.g. normal and reverse holo). */
-const VARIANT_ORDER = ["holofoil", "unlimitedHolofoil", "normal", "unlimited", "1stEditionHolofoil", "1stEditionNormal", "1stEdition", "reverseHolofoil"];
-
-type TcgPrices = Record<string, { market?: number | null; mid?: number | null } | undefined>;
-
-export function pickMarketPrice(prices: TcgPrices | undefined) {
-  if (!prices) return null;
-  const variants = [...VARIANT_ORDER.filter((v) => prices[v]), ...Object.keys(prices).filter((v) => !VARIANT_ORDER.includes(v))];
-  for (const v of variants) {
-    const value = prices[v]?.market ?? prices[v]?.mid;
-    if (typeof value === "number" && value > 0) return { variant: v, market: value, holo: /holo/i.test(v) };
-  }
-  return null;
-}

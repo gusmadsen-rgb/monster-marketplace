@@ -4,7 +4,7 @@ import type { CSSProperties } from "react";
 import Gallery from "@/components/Gallery";
 import { Art, Price, shippingText } from "@/components/ListingTile";
 import { getListing, listingTitle, money } from "@/lib/listings";
-import { FEE_PERCENT, KEEP_PROMISE, SELLER_FEE, TRADE_FEE, setByName } from "@/lib/sets";
+import { FEE_PERCENT, KEEP_PROMISE, SELLER_FEE, TRADE_PROMISE, setByName } from "@/lib/sets";
 import { currentUser } from "@/lib/supabase/server";
 
 export default async function ListingPage({ params }: { params: Promise<{ id: string }> }) {
@@ -49,7 +49,7 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
           </div>}
           <div className="note">
             {l.mode === "trade"
-              ? `Trades are protected: both cards ship with tracking, and each trader pays a flat $${TRADE_FEE} fee.`
+              ? `Trades are protected: both cards ship with tracking. ${TRADE_PROMISE}`
               : `Your payment is held until the card arrives as described. The seller receives ${money(+(l.price * (1 - SELLER_FEE)).toFixed(2))} after the ${FEE_PERCENT} fee. ${KEEP_PROMISE}`}
           </div>
           <p className="muted">Buying and trading open once checkout is connected.</p>

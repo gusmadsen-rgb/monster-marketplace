@@ -41,4 +41,6 @@ export const SELLER_FEE = 0.15;
 export const SELLER_KEEPS = "85%";
 export const FEE_PERCENT = "15%";
 export const KEEP_PROMISE = "You keep 85%, every card, every time.";
-export const TRADE_FEE = 1;
+/** Flat fee each trader pays per completed trade. */
+export const TRADE_FEE = 4;
+export const TRADE_PROMISE = "Trades are a flat $4, every trade, every card, every time.";

@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import CardArt from "@/components/CardArt";
 import { money } from "@/lib/listings";
 import { suggestPrice } from "@/lib/pricing";
-import { CONDITIONS, FEE_PERCENT, GRADERS, GRADES, KEEP_PROMISE, SELLER_FEE, SETS, TRADE_FEE, gradeExists } from "@/lib/sets";
+import { CONDITIONS, FEE_PERCENT, GRADERS, GRADES, KEEP_PROMISE, SELLER_FEE, SETS, TRADE_FEE, TRADE_PROMISE, gradeExists } from "@/lib/sets";
 import { browserClient } from "@/lib/supabase/browser";
 import { PHOTO_BUCKET } from "@/lib/supabase/env";
 import type { Energy, Listing, ListingMode } from "@/lib/types";
@@ -18,7 +18,7 @@ const MAX_BYTES = 5 * 1024 * 1024;
 type Lookup =
   | { state: "idle" }
   | { state: "loading" }
-  | { state: "found"; name: string; market: number; holo: boolean; updatedAt: string | null }
+  | { state: "found"; name: string; market: number; holo: boolean }
   | { state: "missing"; reason: string };
 
 /** A photo already saved (url) or a new one picked from the device (file). */
@@ -59,7 +59,7 @@ export default function SellForm({ userId, initial }: { userId: string | null; i
       try {
         const res = await fetch(`/api/price?set=${encodeURIComponent(setName_)}&number=${encodeURIComponent(number)}`, { signal: ctrl.signal });
         const d = await res.json();
-        setLookup(d.found ? { state: "found", name: d.name, market: d.market, holo: d.holo, updatedAt: d.updatedAt } : { state: "missing", reason: d.reason });
+        setLookup(d.found ? { state: "found", name: d.name, market: d.market, holo: d.holo } : { state: "missing", reason: d.reason });
       } catch {
         if (!ctrl.signal.aborted) setLookup({ state: "missing", reason: "unavailable" });
       }
@@ -198,7 +198,9 @@ export default function SellForm({ userId, initial }: { userId: string | null; i
             {lookup.state === "loading" && <span className="muted">Looking up market price…</span>}
             {lookup.state === "missing" && (
               <span className="muted">
-                {lookup.reason === "unavailable" ? "Price lookup isn't responding right now. You can still set your own price." : "We couldn't find a market price for that set and number. Double-check the card number, or set your own price."}
+                {lookup.reason === "unavailable" ? "Price lookup isn't responding right now. You can still set your own price."
+                  : lookup.reason === "no-price" ? "TCGplayer has this card but no recent sales to base a price on. Set your own price."
+                  : "We couldn't find that card number in this set on TCGplayer. Double-check the number (it's printed in the bottom corner, like 4/102), or set your own price."}
               </span>
             )}
             {lookup.state === "found" && suggestion && (
@@ -229,8 +231,9 @@ export default function SellForm({ userId, initial }: { userId: string | null; i
         <div className="fee">
           {mode === "trade" ? (
             <>
+              <div className="promise">{TRADE_PROMISE}</div>
               <div className="row"><span>Card&apos;s estimated value</span><span>{money(p)}</span></div>
-              <div className="row"><span>You pay per trade</span><span>${TRADE_FEE}</span></div>
+              <div className="row"><span>You pay per completed trade</span><span>${TRADE_FEE}</span></div>
             </>
           ) : (
             <>
@@ -238,6 +241,7 @@ export default function SellForm({ userId, initial }: { userId: string | null; i
               <div className="row"><span>Buyer pays</span><span>{money(p)}</span></div>
               <div className="row"><span>Monster Marketplace fee ({FEE_PERCENT})</span><span>−{money(+(p * SELLER_FEE).toFixed(2))}</span></div>
               <div className="row"><span>You receive{mode === "both" ? " if sold" : ""}</span><span>{money(+(p * (1 - SELLER_FEE)).toFixed(2))}</span></div>
+              {mode === "both" && <div className="muted" style={{ fontSize: 13, paddingTop: 6 }}>If you trade it instead: flat ${TRADE_FEE} fee.</div>}
             </>
           )}
         </div>

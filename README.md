@@ -1,7 +1,7 @@
 # Monster Marketplace
 
 A marketplace where collectors buy, sell and trade trading cards, organised by set.
-Sellers keep 85% of every sale (15% platform fee); trades cost a flat $1 per trader.
+Sellers keep 85% of every sale (15% platform fee); trades cost a flat $4 per trader, every trade.
 
 ## Run it on your computer
 
@@ -26,6 +26,7 @@ Without database keys the site runs in **preview mode** with example listings.
 - Buy / Trade / Buy-or-trade sections
 - Search, sorting, shareable filter links
 - Listing pages and the "List a card" form with the fee calculator
+- Suggested prices from TCGplayer market data (via tcgcsv.com), adjusted for condition and grade
 
 - Accounts: sign up, sign in, sign out
 - Listing cards with up to 6 photos, saved to the database
