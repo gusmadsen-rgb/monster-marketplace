@@ -66,28 +66,27 @@ export async function lookupPrice(setName: string, number: string, allSetNames: 
   // 1. Find the set's id. The full set list changes rarely, so it's remembered for a day.
   let setsCall: Call;
   try { setsCall = await call("/sets", { limit: "1000" }, ONE_DAY); } catch (e) { return done({ found: false, reason: "unavailable", detail: String(e) }); }
-  const bad = refused(setsCall);
-  if (bad) return done(bad);
   const sets = rowsFrom(setsCall.body);
   note("sets", setsCall, sets, (s) => `${setRowId(s)} ${setRowName(s)}`);
+  const bad = refused(setsCall);
+  if (bad) return done(bad);
   const candidates = matchGroups(setName, sets.map((s, i) => ({ groupId: i, name: setRowName(s) })), allSetNames)
     .map((g) => sets[g.groupId]).filter((s) => setRowId(s)).slice(0, 3);
-  if (debug) log.push({ step: "matched sets", sets: candidates.map((s) => `${setRowId(s)} ${setRowName(s)}`) });
+  if (debug) log.push({ step: "matched sets", sets: candidates.map((s) => `${setRowId(s)} ${setRowName(s)}`), record: candidates[0] });
   if (!candidates.length) return done({ found: false, reason: sets.length ? "set-not-found" : "unavailable", detail: sets.length ? undefined : "Set list came back empty." });
 
   // 2. Look for the card number inside each matching set (main set first, then e.g. "Shiny Vault").
+  // Credits are charged per card returned, so ask for only a handful.
   for (const s of candidates) {
-    const tries: Record<string, string>[] = [
-      { setId: setRowId(s), search: number.trim(), limit: "50" },
-      { setId: setRowId(s), fetchAllInSet: "true", limit: "500" },
-    ];
+    const searches = [...new Set([number.trim(), cardNumberOnly(number)])];
+    const tries: Record<string, string>[] = searches.map((q) => ({ setId: setRowId(s), search: q, limit: "8" }));
     for (const params of tries) {
       let c: Call;
       try { c = await call("/cards", params); } catch (e) { return done({ found: false, reason: "unavailable", detail: String(e) }); }
-      const stop = refused(c);
-      if (stop) return done(stop);
       const rows = rowsFrom(c.body);
       note(`cards ${JSON.stringify(params)}`, c, rows, (r) => `${cardNumber(r)} ${str(r.name)} [${cardSet(r)}] $${marketPrice(r) ?? "-"}`);
+      const stop = refused(c);
+      if (stop) return done(stop);
       const hits = rows.filter((r) => cardNumberOnly(cardNumber(r)).toLowerCase() === wanted);
       const priced = hits.find((r) => marketPrice(r));
       if (priced) return done({ found: true, name: str(priced.name), market: marketPrice(priced)!, holo: isHolo(priced), set: cardSet(priced) });
