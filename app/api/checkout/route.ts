@@ -18,6 +18,7 @@ export async function POST(req: NextRequest) {
   if (l.seller_id === user.id) return back("own");
   if (!(await sellerCanBePaid(l.seller_id))) return back("seller");
 
+  try {
   const title = listingTitle(l);
   const photo = l.photos[0] ?? "";
   const session = await stripe()!.checkout.sessions.create({
@@ -31,4 +32,9 @@ export async function POST(req: NextRequest) {
     expires_at: Math.floor(Date.now() / 1000) + 30 * 60,
   });
   return NextResponse.redirect(session.url!, 303);
+  } catch (e) {
+    const msg = (e instanceof Error ? e.message : String(e)).slice(0, 300);
+    console.error("checkout failed:", msg);
+    return NextResponse.redirect(`${origin}/listing/${id}?error=checkout&msg=${encodeURIComponent(msg)}`, 303);
+  }
 }

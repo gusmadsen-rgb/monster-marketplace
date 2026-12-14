@@ -17,7 +17,8 @@ const ERRORS: Record<string, string> = {
 
 export default async function ListingPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string>> }) {
   const { id } = await params;
-  const error = ERRORS[(await searchParams).error ?? ""];
+  const sp = await searchParams;
+  const error = sp.error === "checkout" ? `Checkout couldn't start: ${sp.msg ?? "unknown problem"}` : ERRORS[sp.error ?? ""];
   const [l, user] = await Promise.all([getListing(id), currentUser()]);
   if (!l || l.status === "removed") notFound();
   const mine = Boolean(user && l.seller_id === user.id);
